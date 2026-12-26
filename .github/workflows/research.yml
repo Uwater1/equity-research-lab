@@ -1,24 +1,57 @@
 name: Research verification
 on:
   workflow_dispatch:
+    inputs:
+      force:
+        description: Explicit full reproduction even if unchanged
+        type: boolean
+        default: false
+  schedule:
+    - cron: "13 4 * * *"
+      timezone: "America/Toronto"
   push:
     branches: [main]
-    paths: [experiment.py, test_experiment.py, audit.py, .github/workflows/research.yml]
+    paths-ignore: ["**/*.md"]
   pull_request:
     branches: [main]
-    paths: [experiment.py, test_experiment.py, audit.py, .github/workflows/research.yml]
+    paths-ignore: ["**/*.md"]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: research-verification
   cancel-in-progress: false
 jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      run_full: ${{ steps.check.outputs.run_full }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Decide from prior verified tree
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          FORCE: ${{ inputs.force || false }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          flags=()
+          if [[ "$FORCE" == true ]]; then flags+=(--force); fi
+          python3 ci_gate.py --repo "$GITHUB_REPOSITORY" --workflow research.yml --branch "$DEFAULT_BRANCH" --event "$GITHUB_EVENT_NAME" "${flags[@]}"
   fixture:
+    needs: gate
+    if: needs.gate.outputs.run_full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 4
       matrix:
         include:
           - {case: lagged, shard: 0}
