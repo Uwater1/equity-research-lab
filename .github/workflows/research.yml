@@ -1,9 +1,6 @@
 name: Research verification
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "13 4 * * *"
-      timezone: "America/Toronto"
   push:
     branches: [main]
     paths: [experiment.py, test_experiment.py, audit.py, .github/workflows/research.yml]
