@@ -44,9 +44,21 @@ jobs:
           flags=()
           if [[ "$FORCE" == true ]]; then flags+=(--force); fi
           python3 ci_gate.py --repo "$GITHUB_REPOSITORY" --workflow research.yml --branch "$DEFAULT_BRANCH" --event "$GITHUB_EVENT_NAME" "${flags[@]}"
-  fixture:
+  # One shared regression suite; shards reproduce distinct fixture/oracle cases.
+  regression:
     needs: gate
     if: needs.gate.outputs.run_full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Regression tests
+        run: python3 -m unittest -v
+  fixture:
+    needs: [gate, regression]
+    if: needs.gate.outputs.run_full == 'true' && needs.regression.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
@@ -70,8 +82,6 @@ jobs:
         run: python3 experiment.py --case "${{ matrix.case }}" --output "results/${{ matrix.case }}.json"
       - name: Seeded rational-oracle audit
         run: python3 audit.py --shard "${{ matrix.shard }}" --output "results/audit-${{ matrix.shard }}.json"
-      - name: Regression tests
-        run: python3 -m unittest -v
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
